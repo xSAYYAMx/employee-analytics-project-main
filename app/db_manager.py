@@ -10,6 +10,13 @@ import os
 from threading import Lock
 from typing import Iterator, Optional
 
+##########
+import tempfile
+from pathlib import Path
+
+import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
+
 
 from .exceptions import ConfigurationError, DatabaseOperationError
 
@@ -50,20 +57,59 @@ class DatabaseConnection:
     #         "connection_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "10")),
     #     }
 
+    # @staticmethod
+    # def _config_from_environment() -> dict:
+    #     """Read credentials and SSL settings from environment variables."""
+    #     config = {
+    #         "host": os.getenv("DB_HOST", "localhost"),
+    #         "port": int(os.getenv("DB_PORT", "3306")),
+    #         "user": os.getenv("DB_USER", "root"),
+    #         "password": os.getenv("DB_PASSWORD", ""),
+    #         "database": os.getenv("DB_NAME", "employee_oltp"),
+    #         "connection_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "10")),
+    #     }
+
+    #     ssl_ca = os.getenv("DB_SSL_CA")
+    #     if ssl_ca:
+    #         config.update({
+    #             "ssl_ca": ssl_ca,
+    #             "ssl_verify_cert": True,
+    #             "ssl_verify_identity": True,
+    #         })
+
+    #     return config
     @staticmethod
     def _config_from_environment() -> dict:
-        """Read credentials and SSL settings from environment variables."""
+        """Read MySQL settings from environment variables or Streamlit secrets."""
+
+        def setting(name: str, default: str = ""):
+            value = os.getenv(name)
+            if value is not None:
+                return value
+
+            try:
+                return st.secrets.get(name, default)
+            except StreamlitSecretNotFoundError:
+                return default
+
         config = {
-            "host": os.getenv("DB_HOST", "localhost"),
-            "port": int(os.getenv("DB_PORT", "3306")),
-            "user": os.getenv("DB_USER", "root"),
-            "password": os.getenv("DB_PASSWORD", ""),
-            "database": os.getenv("DB_NAME", "employee_oltp"),
-            "connection_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "10")),
+            "host": setting("DB_HOST", "localhost"),
+            "port": int(setting("DB_PORT", "3306")),
+            "user": setting("DB_USER", "root"),
+            "password": setting("DB_PASSWORD", ""),
+            "database": setting("DB_NAME", "employee_oltp"),
+            "connection_timeout": int(setting("DB_CONNECT_TIMEOUT", "10")),
         }
 
-        ssl_ca = os.getenv("DB_SSL_CA")
+        ssl_ca = setting("DB_SSL_CA")
         if ssl_ca:
+            ssl_ca = str(ssl_ca).strip()
+
+            if "-----BEGIN CERTIFICATE-----" in ssl_ca:
+                ca_path = Path(tempfile.gettempdir()) / "employee-analytics-mysql-ca.pem"
+                ca_path.write_text(ssl_ca + "\n", encoding="utf-8")
+                ssl_ca = str(ca_path)
+
             config.update({
                 "ssl_ca": ssl_ca,
                 "ssl_verify_cert": True,
@@ -71,6 +117,8 @@ class DatabaseConnection:
             })
 
         return config
+
+
 
     def configure(self, config: dict) -> None:
         """Update connection settings (useful for tests and local deployments)."""
