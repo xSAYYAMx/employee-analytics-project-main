@@ -2,34 +2,38 @@ import os
 from pathlib import Path
 from datetime import date
 
+import re
+
 import mysql.connector
 import streamlit as st
 from dotenv import load_dotenv
+
+from app.db_manager import DatabaseConnection
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env")
 
 # Load Streamlit Cloud Secrets when available.
-try:
-    for key in (
-        "DB_HOST",
-        "DB_PORT",
-        "DB_USER",
-        "DB_PASSWORD",
-        "DB_NAME",
-        "DB_CONNECT_TIMEOUT",
-    ):
-        if key in st.secrets:
-            os.environ[key] = str(st.secrets[key])
+# try:
+#     for key in (
+#         "DB_HOST",
+#         "DB_PORT",
+#         "DB_USER",
+#         "DB_PASSWORD",
+#         "DB_NAME",
+#         "DB_CONNECT_TIMEOUT",
+#     ):
+#         if key in st.secrets:
+#             os.environ[key] = str(st.secrets[key])
 
-    ssl_ca_content = st.secrets.get("DB_SSL_CA")
-    if ssl_ca_content:
-        ca_path = Path(tempfile.gettempdir()) / "aiven_ca.pem"
-        ca_path.write_text(str(ssl_ca_content).strip() + "\n")
-        os.environ["DB_SSL_CA"] = str(ca_path)
+#     ssl_ca_content = st.secrets.get("DB_SSL_CA")
+#     if ssl_ca_content:
+#         ca_path = Path(tempfile.gettempdir()) / "aiven_ca.pem"
+#         ca_path.write_text(str(ssl_ca_content).strip() + "\n")
+#         os.environ["DB_SSL_CA"] = str(ca_path)
 
-except Exception:
-    pass
+# except Exception:
+#     pass
 
 # def get_connection():
 #     """Create a short-lived MySQL connection using the project's .env settings."""
@@ -42,26 +46,30 @@ except Exception:
 #         connection_timeout=int(os.getenv("DB_CONNECT_TIMEOUT", "10")),
 #     )
 
+# def get_connection():
+#     """Create a secure MySQL connection."""
+#     config = {
+#         "host": os.getenv("DB_HOST", "localhost"),
+#         "port": int(os.getenv("DB_PORT", "3306")),
+#         "user": os.getenv("DB_USER", "root"),
+#         "password": os.getenv("DB_PASSWORD", ""),
+#         "database": "employee_oltp",
+#         "connection_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "10")),
+#     }
+
+#     ssl_ca = os.getenv("DB_SSL_CA")
+#     if ssl_ca:
+#         config.update({
+#             "ssl_ca": ssl_ca,
+#             "ssl_verify_cert": True,
+#             "ssl_verify_identity": True,
+#         })
+
+#     return mysql.connector.connect(**config)
+
 def get_connection():
-    """Create a secure MySQL connection."""
-    config = {
-        "host": os.getenv("DB_HOST", "localhost"),
-        "port": int(os.getenv("DB_PORT", "3306")),
-        "user": os.getenv("DB_USER", "root"),
-        "password": os.getenv("DB_PASSWORD", ""),
-        "database": "employee_oltp",
-        "connection_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "10")),
-    }
-
-    ssl_ca = os.getenv("DB_SSL_CA")
-    if ssl_ca:
-        config.update({
-            "ssl_ca": ssl_ca,
-            "ssl_verify_cert": True,
-            "ssl_verify_identity": True,
-        })
-
-    return mysql.connector.connect(**config)
+    """Create a short-lived connection using the shared database configuration."""
+    return DatabaseConnection().get_connection()
 
 def sync_employee_to_warehouse():
     """
